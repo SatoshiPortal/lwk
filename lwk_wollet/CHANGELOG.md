@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Blocking full-history scans now return `None` for identical rescans, including when no transaction is at the tip. Transaction-height changes and deletions still produce updates. UTXO-only scans conservatively continue returning updates.
+
 ## 0.21.0
 
 * Breaking: `Amp2::new()` takes a `network` parameter.
