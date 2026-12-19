@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.0
+
 * Security: Kotlin Multiplatform: the JVM bindings load the native library bundled in the jar by its path. JNA looked `lwk` up in the system library paths first, which on macOS and Windows include the working directory, so a `liblwk` found there, or on `PATH` on Windows, was loaded instead and received every call.
 * Kotlin Multiplatform: the JVM artifact bundles the native library for macOS, Linux (glibc 2.17 or later) and Windows (no Visual C++ Redistributable needed), each on x86_64 and arm64
 * Kotlin Multiplatform: fixed loading the macOS JVM library on macOS 27, which rejected it with `mis-aligned LINKEDIT string pool`
@@ -19,6 +21,7 @@
 * Kotlin Multiplatform: the Android libraries are built in release mode. They were unoptimized debug builds with debug assertions, and the `arm64-v8a` `liblwk.so` shrinks from 44.1 MB to 24.7 MB
 * Breaking: If a PSET has a non-default sighash, `Signer.sign()` and `SecretKey.sign()` now return an error. To sign with non-default sighashes, pass `SignOptions.allow_sighash_single_anyonecanpay()` or `SignOptions.dangerous_allow_any_sighash()` to `Signer.sign_with_options()` or `SecretKey.sign_with_options()`
 * Added `AddressResult::derivation_path()` and `Wollet::change()`
+* Deprecated `Issuance::is_confidential()`; added `Issuance::asset_is_confidential()` and `Issuance::token_is_confidential()`, use them instead.
 
 ## 0.20.0
 

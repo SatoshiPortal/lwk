@@ -261,6 +261,7 @@ impl WolletBuilder {
 /// A coincise state of the wallet, in particular having only transactions ids instead of full
 /// transactions and missing other things not strictly needed for a scan.
 /// By using this instead of a borrow of the wallet we can release locks
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct WolletConciseState {
     wollet_status: u64,
     descriptor: WolletDescriptor,
@@ -268,11 +269,13 @@ pub struct WolletConciseState {
     paths: HashMap<Script, (Chain, ChildNumber)>,
     scripts: HashMap<(Chain, ChildNumber), (Script, Option<BlindingPublicKey>)>,
     heights: HashMap<Txid, Option<Height>>,
+    timestamps: HashMap<Height, Timestamp>,
     tip: (Height, BlockHash),
     last_unused: LastUnused,
     utxo_only: bool,
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub trait WolletState {
     fn get_script_batch(&self, batch: u32, ext_int: Chain) -> Result<ScriptBatch, Error>;
     fn get_or_derive(
@@ -284,6 +287,7 @@ pub trait WolletState {
     fn paths(&self) -> &HashMap<Script, (Chain, ChildNumber)>;
     fn txs(&self) -> HashSet<Txid>;
     fn tip(&self) -> (Height, BlockHash);
+    fn timestamp(&self, height: Height) -> Option<Timestamp>;
     fn last_unused(&self) -> LastUnused; // TODO change to &LastUnused when possible
     fn descriptor(&self) -> WolletDescriptor;
     fn wollet_status(&self) -> u64;
@@ -364,6 +368,10 @@ impl WolletState for WolletConciseState {
         self.tip
     }
 
+    fn timestamp(&self, height: Height) -> Option<Timestamp> {
+        self.timestamps.get(&height).copied()
+    }
+
     fn last_unused(&self) -> LastUnused {
         self.last_unused.clone()
     }
@@ -415,6 +423,10 @@ impl WolletState for Wollet {
 
     fn tip(&self) -> (Height, BlockHash) {
         self.cache.tip
+    }
+
+    fn timestamp(&self, height: Height) -> Option<Timestamp> {
+        self.cache.timestamps.get(&height).copied()
     }
 
     fn last_unused(&self) -> LastUnused {
@@ -514,6 +526,7 @@ impl Wollet {
             paths: cache.paths.clone(),
             scripts: cache.scripts.clone(),
             heights: cache.heights().clone(),
+            timestamps: cache.timestamps.clone(),
             tip: cache.tip,
             last_unused: LastUnused {
                 internal: cache.last_unused_internal.load(atomic::Ordering::Relaxed),
