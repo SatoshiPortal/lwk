@@ -1,11 +1,13 @@
 use crate::amp2::Amp2D;
 use crate::auth::AuthStack;
 use crate::init_logging;
+#[cfg(unix)]
 use crate::lightningd::LightningD;
 use crate::registry::RegistryD;
 use crate::reserve_port;
 use crate::waterfalls::WaterfallsD;
 
+#[cfg(unix)]
 use clightningrpc::requests::AmountOrAll;
 use electrsd::bitcoind;
 use electrsd::electrum_client::ElectrumApi;
@@ -62,6 +64,7 @@ pub struct TestEnvBuilder {
     with_auth: bool,
     with_anyswap: bool,
     fedpeg_script: Option<String>,
+    dynafed_activation_height: Option<u32>,
 }
 
 impl TestEnvBuilder {
@@ -118,6 +121,7 @@ impl TestEnvBuilder {
             with_auth: false,
             with_anyswap: false,
             fedpeg_script: None,
+            dynafed_activation_height: None,
         }
     }
 
@@ -160,6 +164,13 @@ impl TestEnvBuilder {
     /// Configure the federation peg script used by Elements
     pub fn with_fedpeg_script(mut self, fedpeg_script: impl Into<String>) -> Self {
         self.fedpeg_script = Some(fedpeg_script.into());
+        self
+    }
+
+    /// Activate dynafed at `height` instead of from block 1, `height` must be at least 3
+    pub fn with_dynafed_activation_height(mut self, height: u32) -> Self {
+        assert!(height >= 3, "dynafed can't activate before height 3");
+        self.dynafed_activation_height = Some(height);
         self
     }
 
@@ -312,6 +323,7 @@ impl TestEnvBuilder {
             "-minrelaytxfee=0",            // test tx with no fees/asset fees
             "-blockmintxfee=0",            // test tx with no fees/asset fees
             "-acceptunlimitedissuances=1",
+            "-rpcservertimeout=300",
             KEYPOOL_ARG,
         ];
         if let Some(bitcoind) = bitcoind.as_ref() {
@@ -335,6 +347,16 @@ impl TestEnvBuilder {
             args.push(string_to_static_str(format!(
                 "-fedpegscript={fedpeg_script}"
             )));
+        }
+
+        if let Some(height) = self.dynafed_activation_height {
+            // With a 1 block signaling window, BIP9 activates 3 blocks after the start.
+            args.push(string_to_static_str(format!(
+                "-evbparams=dynafed:{}:::",
+                height - 3
+            )));
+            args.push("-con_nminerconfirmationwindow=1");
+            args.push("-con_nrulechangeactivationthreshold=1");
         }
 
         let zmq_endpoint = if self.with_zmq {
@@ -454,9 +476,12 @@ impl TestEnvBuilder {
             None
         };
 
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut anyswap_config_dir: Option<TempDir> = None;
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut anyswap_url: Option<String> = None;
 
+        #[cfg(unix)]
         let lightningd = if self.with_lightningd {
             let node = bitcoind
                 .as_ref()
@@ -482,6 +507,7 @@ impl TestEnvBuilder {
             None
         };
 
+        #[cfg(unix)]
         let lightningd_anyswap = if self.with_anyswap {
             let node = bitcoind
                 .as_ref()
@@ -644,7 +670,9 @@ impl TestEnvBuilder {
             registryd,
             registry_v2d,
             amp2d,
+            #[cfg(unix)]
             lightningd,
+            #[cfg(unix)]
             lightningd_anyswap,
             zmq_endpoint,
             auth,
@@ -670,7 +698,9 @@ pub struct TestEnv {
     registryd: Option<RegistryD>,
     registry_v2d: Option<AssetRegistry>,
     amp2d: Option<Amp2D>,
+    #[cfg(unix)]
     lightningd: Option<LightningD>,
+    #[cfg(unix)]
     lightningd_anyswap: Option<LightningD>,
     zmq_endpoint: Option<String>,
     auth: Option<AuthStack>,
@@ -762,12 +792,14 @@ impl TestEnv {
         self.auth.as_ref().unwrap().set_credits(credits)
     }
 
+    #[cfg(unix)]
     pub fn lightningd(&self) -> &LightningD {
         self.lightningd.as_ref().unwrap()
     }
 
     /// The CLN node running the `anyswap` plugin (requires `with_anyswap()`); it has a
     /// channel open with the plain node returned by [`TestEnv::lightningd`].
+    #[cfg(unix)]
     pub fn lightningd_anyswap(&self) -> &LightningD {
         self.lightningd_anyswap.as_ref().unwrap()
     }
@@ -1063,6 +1095,7 @@ impl TestEnv {
 
     // Functions for lightningd
 
+    #[cfg(unix)]
     fn fund_lightningd_(bitcoind: &Client, ln_node: &LightningD, amount_sat: u64) {
         let raw: Value = ln_node
             .client
@@ -1091,6 +1124,7 @@ impl TestEnv {
         }
     }
 
+    #[cfg(unix)]
     fn open_channel_(
         bitcoind: &Client,
         opener: &LightningD,

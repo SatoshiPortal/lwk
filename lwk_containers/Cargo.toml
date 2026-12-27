@@ -1,6 +1,6 @@
 [package]
 name = "lwk_containers"
-version = "0.21.0"
+version = "0.22.0"
 edition = "2021"
 description = "Liquid Wallet Kit - Docker containers for tests environment"
 license = "MIT OR BSD-2-Clause"
@@ -13,6 +13,12 @@ test = false
 elements.workspace = true
 rand = "0.8.5"
 tempfile.workspace = true
-testcontainers = { version = "0.27.0", features = ["blocking", "watchdog"] }
+testcontainers = { version = "0.27.0", features = ["blocking"] }
 testcontainers-modules = { version = "0.15.0", features = ["postgres"] }
 url = "2.5.2"
+
+# The watchdog handles unix signals, it doesn't build on Windows
+# TODO: enable it on all platforms once a release includes
+# https://github.com/testcontainers/testcontainers-rs/pull/981
+[target.'cfg(unix)'.dependencies]
+testcontainers = { version = "0.27.0", features = ["watchdog"] }

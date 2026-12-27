@@ -1216,6 +1216,15 @@ impl EsploraClient {
     }
 }
 
+impl EsploraClient {
+    /// Clone this client with a fresh request counter.
+    pub fn clone_empty(&self) -> Self {
+        let mut client = self.clone();
+        client.requests = Arc::new(AtomicUsize::new(0));
+        client
+    }
+}
+
 impl EsploraClientBuilder {
     /// Consume the builder and build a new [`EsploraClient`]
     pub fn build(self) -> Result<EsploraClient, Error> {
@@ -1226,6 +1235,11 @@ impl EsploraClientBuilder {
         }
         let headers = (&self.headers).try_into().expect("Expected valid headers");
         let builder = reqwest::Client::builder().default_headers(headers);
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = match &self.proxy {
+            Some(proxy) => builder.proxy(reqwest::Proxy::all(proxy)?),
+            None => builder,
+        };
         let timeout = self
             .timeout
             .map(|t| std::time::Duration::from_secs(t as u64));

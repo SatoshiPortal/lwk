@@ -8,9 +8,10 @@ use crate::elements::AssetBlindingNonce;
 use crate::elements::{AssetId, BlockHash, OutPoint, Script, Transaction, TxOutSecrets, Txid};
 use crate::error::Error;
 use crate::hashes::{sha256t_hash_newtype, Hash};
+use crate::issuance::extract_issuances;
 use crate::model::{AddressResult, ExternalUtxo, IssuanceDetails, WalletTx, WalletTxOut};
 use crate::pegin::{FedPeg, PeginAddress};
-use crate::tx_builder::{extract_issuances, WolletTxBuilder};
+use crate::tx_builder::WolletTxBuilder;
 use crate::update::UpdatesPersister;
 use crate::util::EC;
 use crate::Network;
@@ -24,8 +25,8 @@ use elements_miniscript::{
 };
 use fxhash::FxHasher;
 use lwk_common::{
-    burn_script, get_genesis_hash, Balance, DynStore, EncryptedStore, FakeStore, FileStore,
-    MemoryStore, PsetDetails,
+    burn_script, get_genesis_hash, Balance, DynStore, EncryptedStore, FileStore, MemoryStore,
+    PsetDetails,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hasher;
@@ -81,11 +82,11 @@ impl WolletBuilder {
             network,
             descriptor,
             with_stores_disallowed: false,
-            updates_store: Arc::new(FakeStore::new()),
+            updates_store: Arc::new(MemoryStore::new()),
             encrypt_updates_store: None,
             txs_store: Arc::new(MemoryStore::new()),
             encrypt_txs_store: None,
-            merge_threshold: None,
+            merge_threshold: Some(1),
             utxo_only: false,
         }
     }
@@ -112,7 +113,8 @@ impl WolletBuilder {
     /// **Experimental**: this API might change without notice.
     ///
     /// When the number of updates exceeds the threshold, they are merged into one.
-    /// Set to None to disable merging (default).
+    /// Defaults to `Some(1)`, so updates are merged into a single one.
+    /// Set to `None` to disable merging.
     pub fn with_merge_threshold(mut self, threshold: Option<usize>) -> Self {
         self.merge_threshold = threshold;
         self.with_stores_disallowed = true;
@@ -551,7 +553,7 @@ impl Wollet {
     /// Create a new wallet which does not persist anything
     #[deprecated(since = "0.16.0", note = "please use `WolletBuilder` instead")]
     pub fn without_persist(network: Network, descriptor: WolletDescriptor) -> Result<Self, Error> {
-        Self::new(network, Arc::new(FakeStore::new()), descriptor)
+        Self::new(network, Arc::new(MemoryStore::new()), descriptor)
     }
 
     /// Get the network policy asset
@@ -1084,9 +1086,10 @@ impl Wollet {
 
     /// Get the wallet (re)issuances
     pub fn issuances(&self) -> Result<Vec<IssuanceDetails>, Error> {
+        let descriptor = self.descriptor.ct_descriptor().ok();
         let mut r = vec![];
         for tx in self.transactions()? {
-            r.extend(extract_issuances(&tx.tx));
+            r.extend(extract_issuances(&tx.tx, descriptor));
         }
         Ok(r)
     }
@@ -1097,7 +1100,7 @@ impl Wollet {
     pub fn issuance(&self, asset: &AssetId) -> Result<IssuanceDetails, Error> {
         self.issuances()?
             .iter()
-            .find(|d| &d.asset == asset && !d.is_reissuance)
+            .find(|d| &d.asset() == asset && !d.is_reissuance())
             .cloned()
             .ok_or_else(|| Error::MissingIssuance)
     }

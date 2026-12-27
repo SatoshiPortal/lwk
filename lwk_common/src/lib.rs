@@ -51,7 +51,7 @@ pub(crate) use crate::input::pset_has_non_default_sighash;
 pub use crate::input::{input_has_non_default_sighash, input_sighash, is_taproot_input};
 pub use crate::keyorigin_xpub::{keyorigin_xpub_from_str, InvalidKeyOriginXpub};
 pub use crate::model::*;
-pub use crate::network::{ElementsParamsBuilder, Network};
+pub use crate::network::{ElementsParams, ElementsParamsBuilder, Network};
 pub use crate::precision::Precision;
 pub use crate::pset::{get_genesis_hash, set_genesis_hash, verify_added_sigs, PsetValidationError};
 pub use crate::qr::*;
@@ -60,7 +60,9 @@ pub use crate::sighash::{SighashCtx, SighashError};
 #[cfg(feature = "amp0")]
 pub use crate::signer::amp0::{Amp0Signer, Amp0SignerData};
 pub use crate::signer::{ss_path, SSAccountType, Signer};
-pub use crate::spv::{verify_block_signature, verify_tx_inclusion, TxInclusionProof};
+pub use crate::spv::{
+    verify_block_signature, verify_tx_inclusion, HeadersVerifier, SpvError, TxInclusionProof,
+};
 #[cfg(all(feature = "sqlite", not(target_arch = "wasm32")))]
 pub use crate::sqlite::{SqliteStore, SqliteStoreError};
 pub use crate::store::{

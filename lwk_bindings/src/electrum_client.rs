@@ -12,8 +12,12 @@ use crate::{
 pub struct ElectrumClient {
     inner: Arc<Mutex<lwk_wollet::ElectrumClient>>,
 
+    // Replacing the builder would require storing equivalent config, offering little
+    // benefit over retaining the builder. Alternatively, changing the API would be
+    // necessary to facilitate proper shared state with cloning, which is not ideal.
     /// The builder used to create the client, kept so the client can be re-created with the
     /// same configuration (url, token provider, timeout, ...), e.g. by `clone_client`.
+    #[cfg(feature = "lightning")]
     builder: lwk_wollet::ElectrumClientBuilder,
 }
 
@@ -34,6 +38,11 @@ pub struct ElectrumClientBuilder {
     /// `tcp://` url is refused.
     #[uniffi(default = false)]
     allow_plaintext_with_token: bool,
+    /// SOCKS5 proxy to connect through, as `host:port`, e.g. `127.0.0.1:9050` for a local
+    /// Tor daemon. The host of the Electrum server is resolved by the proxy, not locally,
+    /// so `.onion` urls work.
+    #[uniffi(default = None)]
+    socks5: Option<String>,
 }
 
 impl From<ElectrumClientBuilder> for lwk_wollet::ElectrumClientBuilder {
@@ -47,6 +56,9 @@ impl From<ElectrumClientBuilder> for lwk_wollet::ElectrumClientBuilder {
         }
         if builder.allow_plaintext_with_token {
             result = result.allow_plaintext_with_token(true);
+        }
+        if let Some(socks5) = builder.socks5 {
+            result = result.socks5(&socks5);
         }
         result
     }
@@ -67,6 +79,7 @@ impl ElectrumClient {
         let client = builder.clone().build()?;
         Ok(Arc::new(Self {
             inner: Arc::new(Mutex::new(client)),
+            #[cfg(feature = "lightning")]
             builder,
         }))
     }
@@ -78,6 +91,7 @@ impl ElectrumClient {
         let client = builder.clone().build()?;
         Ok(Arc::new(Self {
             inner: Arc::new(Mutex::new(client)),
+            #[cfg(feature = "lightning")]
             builder,
         }))
     }
@@ -90,6 +104,7 @@ impl ElectrumClient {
         let client = builder.clone().build()?;
         Ok(Arc::new(Self {
             inner: Arc::new(Mutex::new(client)),
+            #[cfg(feature = "lightning")]
             builder,
         }))
     }
@@ -168,6 +183,7 @@ impl ElectrumClient {
     }
 }
 
+#[cfg(feature = "lightning")]
 impl ElectrumClient {
     /// Create a new electrum client with the same connection parameters
     pub(crate) fn clone_client(&self) -> Result<lwk_wollet::ElectrumClient, LwkError> {

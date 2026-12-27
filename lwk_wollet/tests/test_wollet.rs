@@ -76,6 +76,7 @@ pub fn wait_for_tx_confirmation<S: BlockchainBackend>(
 pub struct TestWolletOpt {
     pub utxo_only: bool,
     pub network: Option<Network>,
+    pub merge_threshold: Option<Option<usize>>,
 }
 
 impl<C: BlockchainBackend> TestWollet<C> {
@@ -94,12 +95,15 @@ impl<C: BlockchainBackend> TestWollet<C> {
         };
 
         let desc: WolletDescriptor = descriptor.parse().unwrap();
-        let mut wollet = WolletBuilder::new(network, desc)
+        let mut b = WolletBuilder::new(network, desc)
             .with_legacy_fs_store(&db_root_dir)
             .unwrap()
-            .utxo_only(opt.utxo_only)
-            .build()
-            .unwrap();
+            .utxo_only(opt.utxo_only);
+        // if the caller wants a specific merge threshold set it, otherwise rely on the default
+        if let Some(merge_threshold) = opt.merge_threshold {
+            b = b.with_merge_threshold(merge_threshold);
+        }
+        let mut wollet = b.build().unwrap();
 
         sync(&mut wollet, &mut client);
 
@@ -510,10 +514,10 @@ impl<C: BlockchainBackend> TestWollet<C> {
         assert!(balance_before > balance_after);
 
         let issuance = self.wollet.issuance(&asset).unwrap();
-        assert_eq!(issuance.vin, 0);
-        assert!(!issuance.is_reissuance);
-        assert_eq!(issuance.asset_amount.unwrap_or(0), satoshi_asset);
-        assert_eq!(issuance.token_amount.unwrap_or(0), satoshi_token);
+        assert_eq!(issuance.vin(), 0);
+        assert!(!issuance.is_reissuance());
+        assert_eq!(issuance.asset_satoshi().unwrap_or(0), satoshi_asset);
+        assert_eq!(issuance.token_satoshi().unwrap_or(0), satoshi_token);
 
         let prevout = OutPoint::new(
             issuance_input.previous_txid,
@@ -534,7 +538,7 @@ impl<C: BlockchainBackend> TestWollet<C> {
         let issuance = self.wollet.issuance(asset).unwrap();
         let balance_btc_before = self.balance_btc();
         let balance_asset_before = self.balance(asset);
-        let balance_token_before = self.balance(&issuance.token);
+        let balance_token_before = self.balance(&issuance.token());
         let mut pset = self
             .tx_builder()
             .reissue_asset(*asset, satoshi_asset, None, None)
@@ -553,7 +557,7 @@ impl<C: BlockchainBackend> TestWollet<C> {
             .find(|e| e.is_reissuance())
             .unwrap();
         assert_eq!(asset, &reissuance.asset().unwrap());
-        assert_eq!(issuance.token, reissuance.token().unwrap());
+        assert_eq!(issuance.token(), reissuance.token().unwrap());
         assert_eq!(satoshi_asset, reissuance.asset_satoshi().unwrap());
         assert!(reissuance.token_satoshi().is_none());
         let fee = details.fees_in(&self.policy_asset()) as i64;
@@ -563,7 +567,7 @@ impl<C: BlockchainBackend> TestWollet<C> {
             *details.balances().get(asset).unwrap(),
             satoshi_asset as i64
         );
-        assert!(!details.balances().contains_key(&issuance.token));
+        assert!(!details.balances().contains_key(&issuance.token()));
 
         for signer in signers {
             self.sign(signer, &mut pset);
@@ -574,15 +578,16 @@ impl<C: BlockchainBackend> TestWollet<C> {
         assert_eq!(&tx.type_, "reissuance");
 
         assert_eq!(self.balance(asset), balance_asset_before + satoshi_asset);
-        assert_eq!(self.balance(&issuance.token), balance_token_before);
+        assert_eq!(self.balance(&issuance.token()), balance_token_before);
         assert!(self.balance_btc() < balance_btc_before);
 
         let issuances = self.wollet.issuances().unwrap();
         assert!(issuances.len() > 1);
-        let reissuance = issuances.iter().find(|e| e.txid == txid).unwrap();
-        assert!(reissuance.is_reissuance);
-        assert_eq!(reissuance.asset_amount, Some(satoshi_asset));
-        assert!(reissuance.token_amount.is_none());
+        let reissuance = issuances.iter().find(|e| e.txid() == txid).unwrap();
+        assert!(reissuance.is_reissuance());
+        assert_eq!(reissuance.asset_satoshi(), Some(satoshi_asset));
+        assert!(!reissuance.token_is_confidential());
+        assert!(reissuance.token_satoshi().is_none());
     }
 
     pub fn burnasset(
